@@ -278,11 +278,29 @@ jobs:
           path: new-anchors
           merge-multiple: true
       - name: Commit and push results
+        env:
+          # Scheduled runs and runs that skip benchmarked commits never mean to
+          # overwrite published files; back-fills (skip_commits unticked) do.
+          KEEP_PUBLISHED: ${{ github.event_name == 'schedule' || inputs.skip_commits }}
         run: |
-          cp -r new-results/. results/
-          mkdir -p runners anchors
-          cp -r new-runners/. runners/
-          cp -r new-anchors/. anchors/
+          git fetch origin main
+          mkdir -p results runners anchors
+          # Copy each new file unless it is already on main: re-running a run whose
+          # results were pushed before a later step failed would otherwise add the
+          # same file with different timings and conflict on rebase.
+          for dir in results runners anchors; do
+            src="new-$dir"
+            [ -d "$src" ] || continue
+            (cd "$src" && find . -type f) | while read -r f; do
+              f="${f#./}"
+              if [ "$KEEP_PUBLISHED" = "true" ] && git cat-file -e "origin/main:$dir/$f" 2>/dev/null; then
+                echo "Already published, skipping: $dir/$f"
+                continue
+              fi
+              mkdir -p "$(dirname "$dir/$f")"
+              cp "$src/$f" "$dir/$f"
+            done
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add results runners anchors
@@ -293,7 +311,7 @@ jobs:
           git commit -m "asv results ($GITHUB_EVENT_NAME, run $GITHUB_RUN_ID)"
           for attempt in 1 2 3; do
             git push origin HEAD:main && break
-            git pull --rebase origin main
+            git pull --rebase -X theirs origin main
           done
       - name: Build website
         run: uv run --no-sync asv publish
