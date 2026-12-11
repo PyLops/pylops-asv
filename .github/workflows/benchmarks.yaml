@@ -237,7 +237,7 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Commit the results to main, build and deploy the website
+  # Commit the results to main, build the website and upload it as a Pages artifact
   # ---------------------------------------------------------------------------
   publish:
     needs: [plan, run]
@@ -246,10 +246,6 @@ jobs:
     permissions:
       contents: write
       pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out pylops-asv
         uses: actions/checkout@v6
@@ -318,9 +314,26 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload website
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .asv/html
+
+  # ---------------------------------------------------------------------------
+  # Deploy the uploaded website. Kept apart from `publish` so that a failed
+  # deployment can be re-run on its own: re-running `publish` would benchmark,
+  # commit and upload a second `github-pages` artifact, which deploy-pages rejects.
+  # ---------------------------------------------------------------------------
+  deploy:
+    needs: publish
+    if: always() && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
