@@ -1,6 +1,6 @@
 """Benchmarks of interpolation and resampling operators
 (``pytests/test_interpolation.py``, ``pytests/test_interpolation_spline.py``,
-``pytests/test_downsample.py``)."""
+``pytests/test_downsample.py``, ``pytests/test_demosaicing.py``)."""
 
 import numpy as np
 
@@ -44,3 +44,10 @@ class InterpCubicSpline(OperatorBenchmark):
 class Downsample2D(OperatorBenchmark):
     def make_operator(self):
         return getop("signalprocessing.Downsample2D")((1024, 1024), factors=(4, 4))
+
+
+class Demosaicing(OperatorBenchmark):
+    """The Bayer pattern only shifts the mask, hence a single one is benchmarked."""
+
+    def make_operator(self):
+        return getop("signalprocessing.Demosaicing")((1024, 1024), pattern="RGGB")
